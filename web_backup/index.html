@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Case RAG — Workbench</title>
+<style>
+  :root{
+    --bg:#0b0b0c; --surface:#141418; --muted:#8a8f98; --text:#e9eaee; --primary:#5b8cff; --ring:#5b8cff55;
+    --border:#24242b; --ok:#2fb67c; --warn:#ffb020; --error:#ff5c5c;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f6f7fb; --surface:#ffffff; --muted:#6b7280; --text:#0f172a; --primary:#3b82f6; --ring:#3b82f644; --border:#e5e7eb; }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+    background:var(--bg); color:var(--text); line-height:1.45;
+  }
+  .container{max-width:1100px; margin:32px auto; padding:0 16px}
+  .card{background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.12)}
+  .header{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px}
+  h1{font-size:22px; margin:0}
+  .sub{color:var(--muted); font-size:13px}
+
+  /* Form layout */
+  .grid{display:grid; grid-template-columns: 1.2fr .8fr; gap:16px}
+  @media (max-width:900px){ .grid{grid-template-columns:1fr} }
+  .panel{padding:16px}
+
+  textarea,input,select,button{
+    font:inherit; color:var(--text); background:var(--surface);
+    border:1px solid var(--border); border-radius:12px; padding:10px 12px;
+  }
+  textarea{width:100%; min-height:160px; resize:vertical}
+  input[type="text"]{width:100%}
+
+  label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px}
+  .row{display:flex; gap:10px; flex-wrap:wrap}
+  .row > *{flex:1}
+  .pill{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; background:transparent; border:1px solid var(--border); border-radius:999px; color:var(--muted); cursor:pointer; user-select:none}
+  .pill[data-active="true"]{background:var(--primary); border-color:var(--primary); color:#fff}
+  .pill:focus-visible{outline:2px solid var(--ring); outline-offset:2px}
+
+  .btn{
+    background:var(--primary); color:#fff; border:1px solid var(--primary); border-radius:12px; padding:10px 14px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:8px; justify-content:center; font-weight:600;
+  }
+  .btn.secondary{background:transparent; color:var(--text); border-color:var(--border)}
+  .btn:disabled{opacity:.6; cursor:not-allowed}
+  .btn:focus-visible{outline:2px solid var(--ring); outline-offset:2px}
+
+  /* Output */
+  .output{margin-top:16px}
+  .answer{padding:18px; border-top:1px dashed var(--border); white-space:pre-wrap}
+  .meta{padding:14px 18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center}
+  .badge{font-size:12px; color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:4px 8px; background:transparent}
+  .cites{padding:12px 18px; border-top:1px dashed var(--border); display:grid; gap:8px}
+  .cite{display:flex; gap:8px; align-items:center}
+  .cite code{flex:1; white-space:pre-wrap; background:transparent; border:1px solid var(--border); border-radius:8px; padding:8px}
+  .tiny{font-size:12px; color:var(--muted);}
+
+  .note{margin-top:8px; color:var(--muted); font-size:12px}
+  .error{color:#fff; background: linear-gradient(90deg, var(--error), #ff8c8c); border:none}
+  .ok{background: linear-gradient(90deg, var(--ok), #3bd199); border:none}
+
+  /* Spinner */
+  .spinner{width:16px; height:16px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* Divider / section */
+  .section{display:grid; gap:12px}
+  .muted{color:var(--muted)}
+  .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; border:1px solid var(--border); border-radius:6px; padding:2px 6px; background:transparent}
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Case RAG — Workbench</h1>
+        <div class="sub">Analyze | Recall | Quote | Recommend — grounded by your indexed cases</div>
+      </div>
+      <button id="btnPing" class="btn secondary" title="Ping API/health">Ping API</button>
+    </div>
+
+    <!-- Input card -->
+    <div class="card panel section">
+      <label for="q">Question</label>
+      <textarea id="q" placeholder="Examples:
+- ANALYZE: Should we cut price in Q4? Cite exhibits.
+- RECALL: What is the bottleneck? RECALL(case_id=AlphaCase)
+- QUOTE: Pricing policy paragraph. QUOTE(case_id=AlphaCase, max_words=75)
+- RECOMMEND: M&A integration cases in consumer goods."></textarea>
+
+      <div class="row" role="tablist" aria-label="Mode">
+        <button class="pill" data-mode="ANALYZE" data-active="true" role="tab" aria-selected="true">Analyze</button>
+        <button class="pill" data-mode="RECALL" role="tab">Recall</button>
+        <button class="pill" data-mode="QUOTE" role="tab">Quote</button>
+        <button class="pill" data-mode="RECOMMEND" role="tab">Recommend</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="k">Top-k (1–10)</label>
+          <input id="k" type="number" min="1" max="10" value="6" />
+        </div>
+        <div>
+          <label for="caseid">Case ID (optional)</label>
+          <input id="caseid" type="text" placeholder="AlphaCase" />
+        </div>
+      </div>
+
+      <div>
+        <label for="api">API Endpoint</label>
+        <input id="api" type="text" value="http://localhost:8080/answer" />
+        <div class="note">Tip: if you added the nginx proxy, use <span class="kbd">http://localhost:5500/api/answer</span></div>
+      </div>
+
+      <div class="row" style="margin-top:8px">
+        <button id="btnAsk" class="btn"><span id="askIcon"></span><span id="askText">Ask</span></button>
+        <button id="btnClear" class="btn secondary">Clear</button>
+        <button id="btnCopy" class="btn secondary" disabled>Copy answer</button>
+      </div>
+    </div>
+
+    <!-- Output card at full width -->
+    <div class="card output" style="margin-top:20px">
+      <div class="panel">
+        <div class="badge tiny" id="status">Idle</div>
+        <div class="answer" id="answer"></div>
+        <div class="meta">
+          <span class="badge" id="modelBadge">Model: —</span>
+          <span class="badge" id="kBadge">used_k: —</span>
+        </div>
+        <div class="cites" id="cites"></div>
+      </div>
+    </div>
+
+    <p class="note" style="margin-top:10px">
+      This UI calls your FastAPI at the endpoint above. Ensure CORS is enabled, or proxy via nginx (<span class="kbd">/api/</span> → rag-app).
+    </p>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const q = $("q"), k = $("k"), caseid = $("caseid"), api = $("api");
+  const btnAsk = $("btnAsk"), btnClear = $("btnClear"), btnCopy = $("btnCopy"), btnPing = $("btnPing");
+  const status = $("status"), answer = $("answer"), cites = $("cites"), modelBadge = $("modelBadge"), kBadge = $("kBadge");
+  const askIcon = $("askIcon"), askText = $("askText");
+
+  // Mode switcher
+  let mode = "ANALYZE";
+  document.querySelectorAll('.pill').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      document.querySelectorAll('.pill').forEach(p=>{ p.dataset.active="false"; p.setAttribute('aria-selected','false'); });
+      el.dataset.active="true"; el.setAttribute('aria-selected','true');
+      mode = el.dataset.mode;
+    });
+  });
+
+  function setStatus(text, tone="") {
+    status.textContent = text;
+    status.className = "badge tiny" + (tone ? " " + tone : "");
+  }
+  function setLoading(on){
+    if(on){
+      btnAsk.disabled = true;
+      askIcon.className = "spinner";
+      askText.textContent = "Thinking…";
+      setStatus("Working…");
+    } else {
+      btnAsk.disabled = false;
+      askIcon.className = "";
+      askText.textContent = "Ask";
+    }
+  }
+  function renderCites(list){
+    cites.innerHTML = "";
+    (list||[]).forEach(c => {
+      const row = document.createElement('div'); row.className="cite";
+      const code = document.createElement('code'); code.textContent = c;
+      const b = document.createElement('button'); b.className="btn secondary"; b.textContent="Copy"; b.onclick=()=>navigator.clipboard.writeText(c);
+      row.appendChild(code); row.appendChild(b);
+      cites.appendChild(row);
+    });
+  }
+  function buildQuestion(base, mode, caseId){
+    if(mode==="RECALL") return `${base}\n\nRECALL(case_id=${JSON.stringify(caseId||"")})`;
+    if(mode==="QUOTE") return `${base}\n\nQUOTE(case_id=${JSON.stringify(caseId||"")}, max_words=75)`;
+    if(mode==="RECOMMEND") return `RECOMMEND(topic=${JSON.stringify(base)}, limit=${Math.min(Math.max(parseInt(k.value||"5",10),1),10)})`;
+    return base; // ANALYZE
+  }
+
+  async function doAsk(){
+    const endpoint = (api.value||"").trim();
+    if(!endpoint){ alert("API endpoint missing."); return; }
+    const topk = Math.min(Math.max(parseInt(k.value||"6",10),1),10);
+    const cid = (caseid.value||"").trim();
+
+    const payload = {
+      question: buildQuestion(q.value.trim(), mode, cid),
+      k: topk
+    };
+    if(cid) payload.case_id = cid; // works if you added case filter on backend
+
+    setLoading(true); btnCopy.disabled = true; answer.textContent=""; renderCites([]); modelBadge.textContent="Model: —"; kBadge.textContent="used_k: —";
+
+    try{
+      const res = await fetch(endpoint, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+      const txt = await res.text();
+      let json; try{ json = JSON.parse(txt) }catch{ throw new Error("Non-JSON response: " + txt.slice(0,200)); }
+      if(!res.ok) throw new Error(json.detail || res.statusText);
+      answer.textContent = json.answer || "(no content)";
+      modelBadge.textContent = "Model: " + (json.model || "—");
+      kBadge.textContent = "used_k: " + (json.used_k ?? "—");
+      renderCites(json.citations || []);
+      setStatus("Done", "ok"); btnCopy.disabled = !json.answer;
+    }catch(err){
+      setStatus("Error", "error");
+      answer.textContent = (err && err.message) ? "Error: " + err.message : "Error";
+    }finally{
+      setLoading(false);
+    }
+  }
+
+  btnAsk.addEventListener('click', doAsk);
+  btnClear.addEventListener('click', ()=>{ q.value=""; answer.textContent=""; renderCites([]); setStatus("Idle"); modelBadge.textContent="Model: —"; kBadge.textContent="used_k: —"; });
+  btnCopy.addEventListener('click', async ()=>{ await navigator.clipboard.writeText(answer.textContent||""); setStatus("Copied", "ok"); setTimeout(()=>setStatus("Idle"), 900); });
+  btnPing.addEventListener('click', async ()=>{
+    const base = (api.value||"").trim();
+    const health = base.replace(/\/answer\s*$/,"/healthz");
+    setStatus("Pinging…");
+    try{
+      const r = await fetch(health); const t = await r.text();
+      setStatus(r.ok ? "API OK" : "API Error", r.ok ? "ok" : "error");
+      answer.textContent = t;
+    }catch(e){
+      setStatus("No response", "error");
+      answer.textContent = "Health check failed.";
+    }
+  });
+
+  // Keyboard shortcut: Ctrl/Cmd+Enter to ask
+  document.addEventListener('keydown', (e) => {
+    if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ doAsk(); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Secrets and local env
+.env
+
+# Local model artifacts (kept client-side)
+models/
+
+# Python virtual envs and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Frontend deps/build caches
+node_modules/
+web/node_modules/
+web/.vite/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+
+# Large archives over GitHub limit
+cases/Term 2/EMBA 2026.zip
+cases/Term 3/EMBA 2026.zip

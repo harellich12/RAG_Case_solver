@@ -1,0 +1,14 @@
+fastapi==0.115.2
+uvicorn==0.30.6
+requests==2.32.3
+pymupdf==1.24.10
+regex==2024.7.24
+chromadb
+rank-bm25==0.2.2
+torch --extra-index-url https://download.pytorch.org/whl/cu121
+torch; platform_system=="Darwin"
+sentence-transformers==3.0.1
+FlagEmbedding==1.2.11
+peft
+python-multipart
+pytest

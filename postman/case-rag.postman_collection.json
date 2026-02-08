@@ -1,0 +1,57 @@
+{
+  "info": {
+    "name": "case-rag local API",
+    "_postman_id": "c3b9a2f0-1234-5678-90ab-cdef12345678",
+    "description": "Tiny collection to test the case-rag FastAPI locally.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/healthz",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "healthz"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Ask a case question",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"What is the main bottleneck per Exhibit 3?\",\n  \"k\": 6\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8080/answer",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "answer"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

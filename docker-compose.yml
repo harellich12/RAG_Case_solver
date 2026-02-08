@@ -1,0 +1,78 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    mem_limit: 12g
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=2h
+    gpus: all
+    restart: unless-stopped
+
+  chroma:
+    image: ghcr.io/chroma-core/chroma:latest
+    container_name: chroma
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/chroma:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    restart: unless-stopped
+
+  rag-app:
+    build: ./rag-app
+    container_name: rag-app
+    mem_limit: 10g
+    depends_on:
+      - chroma
+      - ollama
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      - HF_HOME=/models
+      - TRANSFORMERS_OFFLINE=1
+      - HF_HUB_OFFLINE=1
+      - TOKENIZERS_PARALLELISM=false
+      - CUDA_VISIBLE_DEVICES= # Force CPU
+    volumes:
+      - ./models:/models:ro
+      - ./cases:/workspace/cases
+      - ./data:/workspace/data
+    # gpus: all  <-- Removed to save VRAM for Ollama
+    restart: unless-stopped
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3000:8080" # visit http://localhost:3000
+    volumes:
+      - open-webui:/app/backend/data
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  web:
+    image: node:22-alpine
+    container_name: case-rag-web
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    command: sh -c "npm install && npm run dev -- --host"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - rag-app
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  open-webui:
